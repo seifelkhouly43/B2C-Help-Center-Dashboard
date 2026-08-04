@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Help Center — B2C Impact Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --ink:#1a2233; --muted:#6b7486; --line:#e5e8ee;
+    --red:#e0454e; --ok:#1d9a6c; --bad:#c9403a;
+    color-scheme: light;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1240px;margin:0 auto;padding:20px 20px 60px}
+  header h1{font-size:22px;margin:0 0 2px}
+  header .sub{color:var(--muted);font-size:12.5px}
+  .banner{background:#fff7ed;border:1px solid #f3d9a4;border-radius:10px;padding:12px 16px;margin:14px 0;font-size:13px;display:none}
+  .banner.err{background:#fdf0ef;border-color:#eec3c0}
+  .banner code{background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:14px 0 22px}
+  .field label{display:block;font-size:10.5px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:4px}
+  .field input,.field select{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;background:#fff;color:var(--ink)}
+  .btn{border:none;border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+  .btn.primary{background:var(--ink);color:#fff}
+  .btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+  .status{margin-left:auto;font-size:12px;color:var(--muted);align-self:center;text-align:right}
+  .section{margin:26px 0 10px}
+  .section h2{font-size:12px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin:0}
+  .section .why{font-size:13px;color:var(--ink);margin:2px 0 12px;font-weight:600}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .kpi .label{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+  .kpi .val{font-size:26px;font-weight:700;margin:4px 0 2px}
+  .kpi .delta{font-size:12px;color:var(--muted)}
+  .kpi .delta.up{color:var(--ok)} .kpi .delta.down{color:var(--bad)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid .full{grid-column:1/-1}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h3{margin:0;font-size:14px}
+  .card .hint{font-size:11.5px;color:var(--muted);margin:2px 0 10px}
+  .card canvas{max-height:260px}
+  .empty{color:var(--muted);font-size:12.5px;padding:26px 8px;text-align:center;border:1px dashed var(--line);border-radius:8px;margin-top:8px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+  th{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+  td{padding:7px 8px;border-bottom:1px solid var(--line);word-break:break-word}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pill{display:inline-block;font-size:10.5px;font-weight:600;border-radius:20px;padding:2px 8px;background:#eef1f5;color:var(--muted)}
+  footer{margin-top:34px;font-size:11.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Help Center — B2C Impact</h1>
+    <div class="sub">help.propertyfinder.ae · traffic, hand-offs to propertyfinder.ae, and AI-search visibility · reads the Google Sheet on every refresh</div>
+  </header>
+
+  <div class="banner" id="setupBanner">
+    <b>Setup needed:</b> open this file and set <code>SHEET_ID</code> at the top of the script to your Google Sheet ID
+    (the long string in the sheet URL between <code>/d/</code> and <code>/edit</code>). The Sheet must be shared as
+    “Anyone with the link – Viewer”, with tabs created by the Apps Script menu → <i>Initialize tabs</i>.
+  </div>
+  <div class="banner" id="ga4Banner"></div>
+  <div class="banner err" id="errBanner"></div>
+
+  <div class="toolbar">
+    <div class="field"><label>From</label><input type="date" id="fromDate"></div>
+    <div class="field"><label>To</label><input type="date" id="toDate"></div>
+    <div class="field"><label>Trend</label>
+      <select id="gran">
+        <option value="day">Day by day</option>
+        <option value="week" selected>Week over week</option>
+        <option value="month">Month over month</option>
+      </select>
+    </div>
+    <button class="btn primary" id="applyBtn">Apply</button>
+    <button class="btn ghost" id="refreshBtn">&#8635; Refresh now</button>
+    <div class="status" id="status">loading…</div>
+  </div>
+
+  <!-- ============ SECTION 1 · TRAFFIC & HAND-OFFS ============ -->
+  <div class="section">
+    <h2>1 · Traffic &amp; hand-offs</h2>
+    <div class="why">Is our content pulling people in — and pushing them on to propertyfinder.ae?</div>
+  </div>
+  <div class="kpis" id="kpisTraffic"></div>
+  <div class="grid">
+    <div class="card full">
+      <h3>Sessions vs clicks to propertyfinder.ae</h3>
+      <div class="hint" id="hintTraffic">Theme tracker — sessions &amp; pageviews on the help center (lines) vs clicks out to propertyfinder.ae (bars)</div>
+      <canvas id="chTraffic"></canvas><div class="empty" id="emTraffic" style="display:none"></div>
+    </div>
+    <div class="card">
+      <h3>Top pages</h3>
+      <div class="hint">Last-28-days snapshot — which pages get read, and which push people to propertyfinder.ae</div>
+      <div id="tblPages"></div><div class="empty" id="emPages" style="display:none"></div>
+    </div>
+    <div class="card">
+      <h3>Top hand-off destinations</h3>
+      <div class="hint">Where on propertyfinder.ae our visitors land — clicks on any embedded PF link count: home page, footer, and in-article links alike</div>
+      <div id="tblHandoffs"></div><div class="empty" id="emHandoffs" style="display:none"></div>
+    </div>
+    <div class="card full">
+      <h3>What customers search for — and don’t find</h3>
+      <div class="hint">Real customer searches on the help center. <span class="pill" style="background:#fdf0ef;color:var(--bad)">not found</span> = the search returned zero articles — an immediate content gap to address, straight from customer behaviour</div>
+      <div id="tblSearches"></div><div class="empty" id="emSearches" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- ============ SECTION 2 · AI VISIBILITY ============ -->
+  <div class="section">
+    <h2>2 · AI-search visibility</h2>
+    <div class="why">Do AI answers cite us — and do those citations turn into visits?</div>
+  </div>
+  <div class="kpis" id="kpisAi"></div>
+  <div class="grid">
+    <div class="card">
+      <h3>AI-assistant referral sessions</h3>
+      <div class="hint">Sessions arriving from ChatGPT, Gemini, Perplexity, Copilot, Kimi, DeepSeek… — classified from the referrer by the theme tracker (auto)</div>
+      <canvas id="chAiRef"></canvas><div class="empty" id="emAiRef" style="display:none"></div>
+    </div>
+    <div class="card">
+      <h3>Google gen-AI impressions</h3>
+      <div class="hint">GSC “Generative AI” report — AI Overviews + AI Mode (impressions only; Google hasn’t shipped clicks yet). Paste exports into the <code>ai_mode</code> tab.</div>
+      <canvas id="chAiMode"></canvas><div class="empty" id="emAiMode" style="display:none"></div>
+    </div>
+    <div class="card full">
+      <h3>Citation share by assistant</h3>
+      <div class="hint">% of tracked prompts where help.propertyfinder.ae is cited — from the monthly prompt panel / GEO tool, pasted into the <code>citations</code> tab</div>
+      <canvas id="chCit"></canvas><div class="empty" id="emCit" style="display:none"></div>
+    </div>
+  </div>
+
+  <footer>
+    Auto tabs (Guide theme tracker → Apps Script): <code>events</code> (raw) → <code>daily</code> · <code>pages</code> · <code>handoffs</code> · <code>ai_referrals</code> · <code>searches</code> —
+    paste-in tabs: <code>ai_mode</code> (GSC gen-AI export) · <code>citations</code> (prompt panel / GEO tool).
+    Aggregates rebuilt daily for the last 90 days; snapshots cover the last 28 days. Tracking is anonymous — no names or emails.
+  </footer>
+</div>
+
+<script>
+/* ================= CONFIG ================= */
+const SHEET_ID = '16L3XHQLQN3eB_xJA66xneo2e9rNWwXWwjgVwCVWyT3o';   // Google Sheet ID. Sheet must be link-viewable.
+const TABS = ['daily','pages','handoffs','ai_referrals','searches','ai_mode','citations','meta'];
+
+const ASSISTANT_COLORS = {
+  'ChatGPT':'#10a37f','Claude':'#d97757','Perplexity':'#20808d','Gemini':'#4285f4','Copilot':'#7b83eb',
+  'Kimi':'#0aa3a3','DeepSeek':'#4d6bfe','Meta AI':'#0668e1','Grok':'#5a5f6d','You.com':'#7f5af0','Mistral':'#ff7000','Other AI':'#9aa3b2'
+};
+const SURFACE_COLORS = {'AI Overview':'#e0454e','AI Mode':'#f0918f','Discover':'#f6c9c2','Other':'#e5e8ee'};
+
+/* ================= GVIZ FETCH & PARSE ================= */
+function gvizUrl(id, tab){
+  return 'https://docs.google.com/spreadsheets/d/' + id + '/gviz/tq?' +
+         'tqx=out:json&headers=1&sheet=' + encodeURIComponent(tab);
+}
+function parseGvizText(text){
+  const start = text.indexOf('{'), end = text.lastIndexOf('}');
+  if (start < 0 || end < 0) throw new Error('Unexpected GViz response');
+  const obj = JSON.parse(text.slice(start, end + 1));
+  if (obj.status === 'error') throw new Error((obj.errors && obj.errors[0] && obj.errors[0].detailed_message) || 'GViz error');
+  const cols = obj.table.cols.map(c => (c.label || c.id || '').trim().toLowerCase());
+  return obj.table.rows.map(r => {
+    const o = {};
+    (r.c || []).forEach((cell, i) => { o[cols[i]] = cell ? (cell.v !== undefined && cell.v !== null ? cell.v : null) : null; });
+    return o;
+  });
+}
+function toDate(v){
+  if (v == null) return null;
+  if (v instanceof Date) return v;
+  if (typeof v === 'string'){
+    const m = v.match(/^Date\((\d+),(\d+),(\d+)/);
+    if (m) return new Date(+m[1], +m[2], +m[3]);
+    const d = new Date(v);
+    return isNaN(d) ? null : d;
+  }
+  return null;
+}
+function num(v){ const n = Number(v); return isFinite(n) ? n : 0; }
+function iso(d){ return d.toISOString().slice(0,10); }
+function periodKey(d, gran){
+  if (gran === 'day') return iso(d);
+  if (gran === 'month') return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+  const t = new Date(d); t.setDate(t.getDate() - ((t.getDay()+6)%7)); // Monday of week
+  return iso(t);
+}
+function groupSum(rows, gran, dateField, valueFields, splitField){
+  const out = {};
+  rows.forEach(r => {
+    const d = toDate(r[dateField]); if (!d) return;
+    const k = periodKey(d, gran);
+    const s = splitField ? String(r[splitField] ?? 'unknown') : '_';
+    out[k] = out[k] || {};
+    out[k][s] = out[k][s] || {};
+    valueFields.forEach(f => { out[k][s][f] = (out[k][s][f] || 0) + num(r[f]); });
+  });
+  return out;
+}
+function inRange(r, dateField, from, to){
+  const d = toDate(r[dateField]); if (!d) return false;
+  if (from && d < from) return false;
+  if (to && d > to) return false;
+  return true;
+}
+
+/* ================= STATE ================= */
+let DATA = {}, CHARTS = {};
+const $ = id => document.getElementById(id);
+
+async function fetchAll(){
+  $('status').textContent = 'loading…';
+  if (!SHEET_ID || SHEET_ID === 'PASTE_SHEET_ID_HERE'){ $('setupBanner').style.display = 'block'; $('status').textContent = 'not connected'; render(); return; }
+  $('setupBanner').style.display = 'none';
+  const errs = [];
+  await Promise.all(TABS.map(async tab => {
+    try{
+      const res = await fetch(gvizUrl(SHEET_ID, tab));
+      DATA[tab] = parseGvizText(await res.text());
+    }catch(e){ DATA[tab] = null; errs.push(tab + ': ' + e.message); }
+  }));
+  $('errBanner').style.display = errs.length ? 'block' : 'none';
+  if (errs.length) $('errBanner').innerHTML = '<b>Some tabs could not be read:</b> ' + errs.join(' · ') + ' — run “Initialize tabs” from the Sheet menu and check the sheet is link-viewable.';
+  applyMeta();
+  autoRange();
+  render();
+}
+
+function metaMap(){
+  const m = {};
+  (DATA.meta || []).forEach(r => { if (r.key) m[String(r.key)] = r.value; });
+  return m;
+}
+function applyMeta(){
+  const m = metaMap();
+  const parts = ['last refreshed ' + new Date().toLocaleTimeString()];
+  if (m.last_run) parts.push('sheet updated ' + m.last_run);
+  $('status').innerHTML = parts.join(' · ');
+  const src = String(m.source || 'tracker');
+  const tst = String(m.tracker_status || '');
+  const gst = String(m.ga4_status || '');
+  if (src === 'tracker' && tst.indexOf('waiting') === 0){
+    $('ga4Banner').style.display = 'block';
+    $('ga4Banner').innerHTML = '<b>Tracker not receiving events yet.</b> In the Sheet: Apps Script → Deploy → New deployment → ' +
+      '<i>Web app</i> (Execute as: Me · Access: Anyone), paste the <code>/exec</code> URL into <code>theme-tracker.js</code>, ' +
+      'add it to the Guide theme’s <code>script.js</code> and publish the theme. The <code>ai_mode</code> and <code>citations</code> paste-in tabs work already.';
+  } else if (src === 'ga4' && gst.indexOf('pending') === 0){
+    $('ga4Banner').style.display = 'block';
+    $('ga4Banner').innerHTML = '<b>GA4 not connected yet.</b> Set <code>GA4_PROPERTY_ID</code> in the Apps Script (see README).';
+  } else {
+    $('ga4Banner').style.display = 'none';
+  }
+  if (src === 'ga4'){
+    $('hintTraffic').textContent = String(m.click_method) === 'utm'
+      ? 'GA4 — sessions & pageviews on the help center (lines) vs sessions arriving on propertyfinder.ae from the help center / UTM (bars)'
+      : 'GA4 — sessions & pageviews on the help center (lines) vs outbound clicks to propertyfinder.ae (bars)';
+  }
+}
+function autoRange(){
+  if ($('fromDate').value || $('toDate').value) return;
+  const dates = [];
+  ['daily','ai_referrals','searches','ai_mode','citations'].forEach(t => (DATA[t]||[]).forEach(r => { const d = toDate(r.date); if (d) dates.push(d); }));
+  if (!dates.length) return;
+  dates.sort((a,b)=>a-b);
+  $('fromDate').value = iso(dates[0]); $('toDate').value = iso(dates[dates.length-1]);
+}
+function filters(){
+  return {
+    from: $('fromDate').value ? new Date($('fromDate').value) : null,
+    to:   $('toDate').value ? new Date($('toDate').value + 'T23:59:59') : null,
+    gran: $('gran').value
+  };
+}
+
+/* ================= RENDER HELPERS ================= */
+function destroyChart(id){ if (CHARTS[id]) { CHARTS[id].destroy(); delete CHARTS[id]; } }
+function showEmpty(canvasId, emptyId, msg){ destroyChart(canvasId); $(canvasId).style.display='none'; $(emptyId).style.display='block'; $(emptyId).textContent = msg; }
+function showChart(canvasId, emptyId){ $(canvasId).style.display='block'; $(emptyId).style.display='none'; }
+function fmt(n){ return n >= 10000 ? (n/1000).toFixed(1).replace(/\.0$/,'') + 'k' : String(Math.round(n*10)/10); }
+function pct(n){ return (Math.round(n*10)/10) + '%'; }
+function kpi(label, val, delta, deltaLabel){
+  const cls = delta == null ? '' : (delta >= 0 ? 'up' : 'down');
+  const arrow = delta == null ? '' : (delta >= 0 ? '▲ ' : '▼ ');
+  return '<div class="kpi"><div class="label">'+label+'</div><div class="val">'+val+'</div>' +
+         '<div class="delta '+cls+'">'+(delta==null ? (deltaLabel||'—') : arrow + pct(Math.abs(delta)) + ' ' + (deltaLabel||'vs prev period'))+'</div></div>';
+}
+function lastTwo(grouped){
+  const keys = Object.keys(grouped).sort();
+  return [keys[keys.length-1], keys[keys.length-2]];
+}
+function deltaPct(cur, prev){ return (prev && prev !== 0) ? ((cur - prev) / prev) * 100 : null; }
+function esc(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* ================= RENDER ================= */
+function render(){
+  const f = filters();
+  renderTraffic(f);
+  renderPages();
+  renderHandoffs();
+  renderSearches(f);
+  renderAiSection(f);
+}
+
+function renderTraffic(f){
+  const rows = (DATA.daily||[]).filter(r => inRange(r,'date',f.from,f.to));
+  const kEl = $('kpisTraffic');
+  if (!rows.length){
+    kEl.innerHTML = kpi('Sessions','—',null,'awaiting first data') + kpi('Pageviews','—',null,'awaiting first data') +
+                    kpi('PF click-throughs','—',null,'awaiting first data') + kpi('Hand-off rate','—',null,'PF clicks ÷ sessions');
+    showEmpty('chTraffic','emTraffic','Fills after the first events arrive and the aggregation runs (Sheet menu → B2C Dashboard → Run aggregation now).');
+    return;
+  }
+  const g = groupSum(rows, f.gran, 'date', ['sessions','pageviews','pf_clicks','ai_sessions','engaged_sessions']);
+  const keys = Object.keys(g).sort();
+  const [ck, pk] = lastTwo(g);
+  const cur = g[ck]._ , prev = pk ? g[pk]._ : null;
+  const rate = c => c && c.sessions ? (c.pf_clicks / c.sessions) * 100 : null;
+  const engaged = c => c && c.sessions ? (c.engaged_sessions / c.sessions) * 100 : null;
+  kEl.innerHTML =
+    kpi('Sessions', fmt(cur.sessions||0), deltaPct(cur.sessions||0, prev?prev.sessions:null)) +
+    kpi('Pageviews', fmt(cur.pageviews||0), deltaPct(cur.pageviews||0, prev?prev.pageviews:null)) +
+    kpi('PF click-throughs', fmt(cur.pf_clicks||0), deltaPct(cur.pf_clicks||0, prev?prev.pf_clicks:null)) +
+    kpi('Hand-off rate', rate(cur)==null?'—':pct(rate(cur)), (rate(cur)!=null&&rate(prev)!=null)? rate(cur)-rate(prev) : null, rate(cur)!=null&&rate(prev)!=null?'pts vs prev':'PF clicks ÷ sessions') +
+    kpi('Engaged sessions', engaged(cur)==null?'—':pct(engaged(cur)), (engaged(cur)!=null&&engaged(prev)!=null)? engaged(cur)-engaged(prev) : null, engaged(cur)!=null&&engaged(prev)!=null?'pts vs prev':'share of sessions');
+  showChart('chTraffic','emTraffic'); destroyChart('chTraffic');
+  CHARTS.chTraffic = new Chart($('chTraffic'), { data: {
+      labels: keys,
+      datasets: [
+        {type:'bar', label:'Clicks to propertyfinder.ae', data:keys.map(k=>g[k]._.pf_clicks||0), backgroundColor:'#e0454e', yAxisID:'y1'},
+        {type:'line', label:'Sessions', data:keys.map(k=>g[k]._.sessions||0), borderColor:'#1a2233', backgroundColor:'#1a2233', tension:.3, pointRadius:2},
+        {type:'line', label:'Pageviews', data:keys.map(k=>g[k]._.pageviews||0), borderColor:'#9aa3b2', backgroundColor:'#9aa3b2', borderDash:[4,3], tension:.3, pointRadius:2}
+      ]},
+    options:{responsive:true,
+      scales:{ x:{grid:{display:false}}, y:{title:{display:true,text:'sessions / pageviews'}},
+               y1:{position:'right', grid:{drawOnChartArea:false}, title:{display:true,text:'PF clicks'}, beginAtZero:true} },
+      plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}} }
+  });
+}
+
+function renderPages(){
+  const rows = DATA.pages || [];
+  if (!rows.length){ $('tblPages').innerHTML=''; $('emPages').style.display='block'; $('emPages').textContent='Appears after the first aggregation run (pages tab).'; return; }
+  $('emPages').style.display='none';
+  const view = rows.slice().sort((a,b) => num(b.views) - num(a.views)).slice(0,10);
+  $('tblPages').innerHTML = '<table><thead><tr><th>Page</th><th class="num">Views</th><th class="num">PF clicks</th><th class="num">Rate</th></tr></thead><tbody>' +
+    view.map(r => {
+      const label = r.title ? String(r.title).replace(/ [–|-] Property Finder.*$/i,'') : String(r.page||'');
+      const rate = num(r.views) ? pct(num(r.pf_clicks)/num(r.views)*100) : '—';
+      return '<tr><td title="'+esc(r.page)+'">'+esc(label)+'</td><td class="num">'+fmt(num(r.views))+'</td><td class="num">'+fmt(num(r.pf_clicks))+'</td><td class="num">'+rate+'</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+function renderHandoffs(){
+  const rows = DATA.handoffs || [];
+  if (!rows.length){ $('tblHandoffs').innerHTML=''; $('emHandoffs').style.display='block'; $('emHandoffs').textContent='Appears once readers click through to propertyfinder.ae (handoffs tab).'; return; }
+  $('emHandoffs').style.display='none';
+  const view = rows.slice().sort((a,b) => num(b.clicks) - num(a.clicks)).slice(0,10);
+  $('tblHandoffs').innerHTML = '<table><thead><tr><th>From page</th><th>To propertyfinder.ae</th><th class="num">Clicks</th></tr></thead><tbody>' +
+    view.map(r => '<tr><td>'+esc(String(r.page||'').replace(/^\/hc\/[a-z-]+/i,''))+'</td><td>'+esc(String(r.link_url||'').replace(/^https?:\/\/(www\.)?propertyfinder\.ae/i,''))+'</td><td class="num">'+fmt(num(r.clicks))+'</td></tr>').join('') +
+    '</tbody></table>';
+}
+
+function renderSearches(f){
+  const rows = (DATA.searches||[]).filter(r => inRange(r,'date',f.from,f.to));
+  if (!rows.length){ $('tblSearches').innerHTML=''; $('emSearches').style.display='block'; $('emSearches').textContent='Appears once customers run searches on the help center (searches tab).'; return; }
+  $('emSearches').style.display='none';
+  const byQ = {};
+  rows.forEach(r => {
+    const q = String(r.query||'').trim(); if (!q) return;
+    byQ[q] = byQ[q] || { n:0, zero:0 };
+    byQ[q].n += num(r.searches); byQ[q].zero += num(r.zero_results);
+  });
+  const view = Object.keys(byQ).map(q => ({ q, n:byQ[q].n, zero:byQ[q].zero }))
+    .sort((a,b) => (b.zero - a.zero) || (b.n - a.n)).slice(0,12);
+  $('tblSearches').innerHTML = '<table><thead><tr><th>Search query</th><th class="num">Searches</th><th class="num">Zero-result</th><th></th></tr></thead><tbody>' +
+    view.map(r => '<tr><td>'+esc(r.q)+'</td><td class="num">'+fmt(r.n)+'</td><td class="num">'+fmt(r.zero)+'</td><td>'+(r.zero>0?'<span class="pill" style="background:#fdf0ef;color:var(--bad)">not found</span>':'')+'</td></tr>').join('') +
+    '</tbody></table>';
+}
+
+function renderAiSection(f){
+  const ref = (DATA.ai_referrals||[]).filter(r => inRange(r,'date',f.from,f.to));
+  const mode = (DATA.ai_mode||[]).filter(r => inRange(r,'date',f.from,f.to));
+  const cit = (DATA.citations||[]).filter(r => inRange(r,'date',f.from,f.to));
+  const daily = (DATA.daily||[]).filter(r => inRange(r,'date',f.from,f.to));
+
+  // ---- KPIs
+  let html = '';
+  if (ref.length || daily.length){
+    const rg = groupSum(daily.length ? daily : ref, f.gran, 'date', daily.length ? ['ai_sessions','sessions'] : ['sessions']);
+    const [ck, pk] = lastTwo(rg);
+    const c = rg[ck]._ , p = pk ? rg[pk]._ : null;
+    const aiCur = daily.length ? (c.ai_sessions||0) : (c.sessions||0);
+    const aiPrev = p ? (daily.length ? (p.ai_sessions||0) : (p.sessions||0)) : null;
+    html += kpi('AI-referral sessions', fmt(aiCur), deltaPct(aiCur, aiPrev));
+    if (daily.length){
+      const share = c.sessions ? (c.ai_sessions/c.sessions*100) : null;
+      const shareP = p && p.sessions ? (p.ai_sessions/p.sessions*100) : null;
+      html += kpi('AI share of sessions', share==null?'—':pct(share), (share!=null&&shareP!=null)? share-shareP : null, share!=null&&shareP!=null?'pts vs prev':'—');
+    }
+  } else {
+    html += kpi('AI-referral sessions','—',null,'awaiting first data');
+  }
+  if (mode.length){
+    const mg = groupSum(mode, f.gran, 'date', ['impressions']);
+    const [ck, pk] = lastTwo(mg);
+    html += kpi('Gen-AI impressions', fmt(mg[ck]._.impressions||0), deltaPct(mg[ck]._.impressions||0, pk?mg[pk]._.impressions:null));
+  } else {
+    html += kpi('Gen-AI impressions','—',null,'paste GSC gen-AI export');
+  }
+  if (cit.length){
+    const cg = groupSum(cit, f.gran, 'date', ['prompts_tracked','prompts_cited']);
+    const [ck, pk] = lastTwo(cg);
+    const s = p => p && p._.prompts_tracked ? (p._.prompts_cited/p._.prompts_tracked)*100 : null;
+    const sc = s(cg[ck]), sp = pk ? s(cg[pk]) : null;
+    html += kpi('Citation share', sc==null?'—':pct(sc), (sc!=null&&sp!=null)? sc-sp : null, sc!=null&&sp!=null?'pts vs prev':'—');
+  } else {
+    html += kpi('Citation share','—',null,'awaiting prompt panel / GEO tool');
+  }
+  $('kpisAi').innerHTML = html;
+
+  // ---- AI referrals stacked by assistant
+  if (!ref.length){
+    showEmpty('chAiRef','emAiRef','Fills once visitors arrive from AI assistants (ai_referrals tab).');
+  } else {
+    const g = groupSum(ref, f.gran, 'date', ['sessions'], 'assistant');
+    const keys = Object.keys(g).sort();
+    const assistants = [...new Set(ref.map(r => String(r.assistant || 'Other AI')))];
+    const ds = assistants.map(a => ({type:'bar', label:a, stack:'r', backgroundColor: ASSISTANT_COLORS[a] || '#9aa3b2', data: keys.map(k => (g[k][a] && g[k][a].sessions) || 0)}));
+    showChart('chAiRef','emAiRef'); destroyChart('chAiRef');
+    CHARTS.chAiRef = new Chart($('chAiRef'), { data:{labels:keys, datasets:ds},
+      options:{responsive:true, scales:{x:{stacked:true,grid:{display:false}}, y:{stacked:true,title:{display:true,text:'sessions'}}}, plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}}} });
+  }
+
+  // ---- Gen-AI impressions stacked by surface
+  if (!mode.length){
+    showEmpty('chAiMode','emAiMode','Paste the GSC “Generative AI” report export into the ai_mode tab (date, surface, impressions). Report is impressions-only for now and still rolling out to all sites.');
+  } else {
+    const g = groupSum(mode, f.gran, 'date', ['impressions'], 'surface');
+    const keys = Object.keys(g).sort();
+    const surfaces = [...new Set(mode.map(r => String(r.surface || 'Other')))];
+    const ds = surfaces.map(s => ({type:'bar', label:s, stack:'m', backgroundColor: SURFACE_COLORS[s] || '#e5e8ee', data: keys.map(k => (g[k][s] && g[k][s].impressions) || 0)}));
+    showChart('chAiMode','emAiMode'); destroyChart('chAiMode');
+    CHARTS.chAiMode = new Chart($('chAiMode'), { data:{labels:keys, datasets:ds},
+      options:{responsive:true, scales:{x:{stacked:true,grid:{display:false}}, y:{stacked:true,title:{display:true,text:'impressions'}}}, plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}}} });
+  }
+
+  // ---- Citation share lines
+  if (!cit.length){
+    showEmpty('chCit','emCit','Track a fixed prompt set monthly (or connect a GEO tool) and paste results into the citations tab: date, assistant, prompts_tracked, prompts_cited.');
+  } else {
+    const g = groupSum(cit, f.gran, 'date', ['prompts_tracked','prompts_cited'], 'assistant');
+    const keys = Object.keys(g).sort();
+    const assistants = [...new Set(cit.map(r => String(r.assistant)))];
+    const ds = assistants.map(a => ({
+      type:'line', label:a, tension:.3, pointRadius:3, spanGaps:true,
+      borderColor: ASSISTANT_COLORS[a] || '#6b7486', backgroundColor: ASSISTANT_COLORS[a] || '#6b7486',
+      data: keys.map(k => { const c = g[k][a]; return c && c.prompts_tracked ? +(c.prompts_cited/c.prompts_tracked*100).toFixed(1) : null; })
+    }));
+    showChart('chCit','emCit'); destroyChart('chCit');
+    CHARTS.chCit = new Chart($('chCit'), { data:{labels:keys, datasets:ds},
+      options:{responsive:true, scales:{y:{title:{display:true,text:'% of tracked prompts cited'}, suggestedMax:50, beginAtZero:true}, x:{grid:{display:false}}}, plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}}} });
+  }
+}
+
+/* ================= WIRING ================= */
+$('applyBtn').addEventListener('click', render);
+$('refreshBtn').addEventListener('click', fetchAll);
+fetchAll();
+</script>
+</body>
+</html>
