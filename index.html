@@ -8,24 +8,24 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
   :root{
-    --bg:#f6f7f9; --card:#ffffff; --ink:#1a2233; --muted:#6b7486; --line:#e5e8ee;
-    --red:#e0454e; --ok:#1d9a6c; --bad:#c9403a;
-    color-scheme: light;
+    --bg:#0f1219; --card:#171c26; --ink:#e8ebf2; --muted:#9aa3b2; --line:#2a3140;
+    --red:#e0454e; --ok:#2fbf84; --bad:#f07a74;
+    color-scheme: dark;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
   .wrap{max-width:1240px;margin:0 auto;padding:20px 20px 60px}
   header h1{font-size:22px;margin:0 0 2px}
   header .sub{color:var(--muted);font-size:12.5px}
-  .banner{background:#fff7ed;border:1px solid #f3d9a4;border-radius:10px;padding:12px 16px;margin:14px 0;font-size:13px;display:none}
-  .banner.err{background:#fdf0ef;border-color:#eec3c0}
-  .banner code{background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  .banner{background:#2a2113;border:1px solid #5c4a1e;border-radius:10px;padding:12px 16px;margin:14px 0;font-size:13px;display:none}
+  .banner.err{background:#2b1717;border-color:#5c2e2b}
+  .banner code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
   .toolbar{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:14px 0 22px}
   .field label{display:block;font-size:10.5px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:4px}
-  .field input,.field select{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;background:#fff;color:var(--ink)}
+  .field input,.field select{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;background:var(--bg);color:var(--ink)}
   .btn{border:none;border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
-  .btn.primary{background:var(--ink);color:#fff}
-  .btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+  .btn.primary{background:var(--red);color:#fff}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
   .status{margin-left:auto;font-size:12px;color:var(--muted);align-self:center;text-align:right}
   .section{margin:26px 0 10px}
   .section h2{font-size:12px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin:0}
@@ -48,7 +48,7 @@
   th{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
   td{padding:7px 8px;border-bottom:1px solid var(--line);word-break:break-word}
   td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .pill{display:inline-block;font-size:10.5px;font-weight:600;border-radius:20px;padding:2px 8px;background:#eef1f5;color:var(--muted)}
+  .pill{display:inline-block;font-size:10.5px;font-weight:600;border-radius:20px;padding:2px 8px;background:#232a37;color:var(--muted)}
   footer{margin-top:34px;font-size:11.5px;color:var(--muted)}
 </style>
 </head>
@@ -106,7 +106,7 @@
     </div>
     <div class="card full">
       <h3>What customers search for — and don’t find</h3>
-      <div class="hint">Real customer searches on the help center. <span class="pill" style="background:#fdf0ef;color:var(--bad)">not found</span> = the search returned zero articles — an immediate content gap to address, straight from customer behaviour</div>
+      <div class="hint">Real customer searches on the help center. <span class="pill" style="background:#3a1d1c;color:var(--bad)">not found</span> = the search returned zero articles — an immediate content gap to address, straight from customer behaviour</div>
       <div id="tblSearches"></div><div class="empty" id="emSearches" style="display:none"></div>
     </div>
   </div>
@@ -151,7 +151,11 @@ const ASSISTANT_COLORS = {
   'ChatGPT':'#10a37f','Claude':'#d97757','Perplexity':'#20808d','Gemini':'#4285f4','Copilot':'#7b83eb',
   'Kimi':'#0aa3a3','DeepSeek':'#4d6bfe','Meta AI':'#0668e1','Grok':'#5a5f6d','You.com':'#7f5af0','Mistral':'#ff7000','Other AI':'#9aa3b2'
 };
-const SURFACE_COLORS = {'AI Overview':'#e0454e','AI Mode':'#f0918f','Discover':'#f6c9c2','Other':'#e5e8ee'};
+const SURFACE_COLORS = {'AI Overview':'#e0454e','AI Mode':'#f0918f','Discover':'#f6c9c2','Other':'#4a5468'};
+
+/* dark theme for charts */
+Chart.defaults.color = '#9aa3b2';
+Chart.defaults.borderColor = 'rgba(154,163,178,.15)';
 
 /* ================= GVIZ FETCH & PARSE ================= */
 function gvizUrl(id, tab){
@@ -182,7 +186,8 @@ function toDate(v){
   return null;
 }
 function num(v){ const n = Number(v); return isFinite(n) ? n : 0; }
-function iso(d){ return d.toISOString().slice(0,10); }
+function iso(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); } // local date, not UTC (Dubai = UTC+4)
+function ymd(s){ const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2]-1, +m[3]) : new Date(s); } // parse yyyy-mm-dd as LOCAL midnight
 function periodKey(d, gran){
   if (gran === 'day') return iso(d);
   if (gran === 'month') return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
@@ -270,8 +275,8 @@ function autoRange(){
 }
 function filters(){
   return {
-    from: $('fromDate').value ? new Date($('fromDate').value) : null,
-    to:   $('toDate').value ? new Date($('toDate').value + 'T23:59:59') : null,
+    from: $('fromDate').value ? ymd($('fromDate').value) : null,
+    to:   $('toDate').value ? new Date(ymd($('toDate').value).getTime() + 86399999) : null,
     gran: $('gran').value
   };
 }
@@ -331,7 +336,7 @@ function renderTraffic(f){
       labels: keys,
       datasets: [
         {type:'bar', label:'Clicks to propertyfinder.ae', data:keys.map(k=>g[k]._.pf_clicks||0), backgroundColor:'#e0454e', yAxisID:'y1'},
-        {type:'line', label:'Sessions', data:keys.map(k=>g[k]._.sessions||0), borderColor:'#1a2233', backgroundColor:'#1a2233', tension:.3, pointRadius:2},
+        {type:'line', label:'Sessions', data:keys.map(k=>g[k]._.sessions||0), borderColor:'#e8ebf2', backgroundColor:'#e8ebf2', tension:.3, pointRadius:2},
         {type:'line', label:'Pageviews', data:keys.map(k=>g[k]._.pageviews||0), borderColor:'#9aa3b2', backgroundColor:'#9aa3b2', borderDash:[4,3], tension:.3, pointRadius:2}
       ]},
     options:{responsive:true,
@@ -377,7 +382,7 @@ function renderSearches(f){
   const view = Object.keys(byQ).map(q => ({ q, n:byQ[q].n, zero:byQ[q].zero }))
     .sort((a,b) => (b.zero - a.zero) || (b.n - a.n)).slice(0,12);
   $('tblSearches').innerHTML = '<table><thead><tr><th>Search query</th><th class="num">Searches</th><th class="num">Zero-result</th><th></th></tr></thead><tbody>' +
-    view.map(r => '<tr><td>'+esc(r.q)+'</td><td class="num">'+fmt(r.n)+'</td><td class="num">'+fmt(r.zero)+'</td><td>'+(r.zero>0?'<span class="pill" style="background:#fdf0ef;color:var(--bad)">not found</span>':'')+'</td></tr>').join('') +
+    view.map(r => '<tr><td>'+esc(r.q)+'</td><td class="num">'+fmt(r.n)+'</td><td class="num">'+fmt(r.zero)+'</td><td>'+(r.zero>0?'<span class="pill" style="background:#3a1d1c;color:var(--bad)">not found</span>':'')+'</td></tr>').join('') +
     '</tbody></table>';
 }
 
