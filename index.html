@@ -56,7 +56,7 @@
 <div class="wrap">
   <header>
     <h1>Help Center — B2C Impact</h1>
-    <div class="sub">help.propertyfinder.ae · traffic, hand-offs to propertyfinder.ae, and AI-search visibility · reads the Google Sheet on every refresh</div>
+    <div class="sub">help.propertyfinder.ae · traffic, hand-offs to propertyfinder.ae + what happens after the click (GA4), and AI-search visibility · reads the Google Sheet on every refresh</div>
   </header>
 
   <div class="banner" id="setupBanner">
@@ -65,6 +65,7 @@
     “Anyone with the link – Viewer”, with tabs created by the Apps Script menu → <i>Initialize tabs</i>.
   </div>
   <div class="banner" id="ga4Banner"></div>
+  <div class="banner" id="mainGa4Banner"></div>
   <div class="banner err" id="errBanner"></div>
 
   <div class="toolbar">
@@ -111,17 +112,41 @@
     </div>
   </div>
 
-  <!-- ============ SECTION 2 · AI VISIBILITY ============ -->
+  <!-- ============ SECTION 2 · AFTER THE CLICK (MAIN-SITE GA4) ============ -->
   <div class="section">
-    <h2>2 · AI-search visibility</h2>
+    <h2>2 · After the click — on propertyfinder.ae</h2>
+    <div class="why">Do our hand-offs turn into engaged visits and leads on the main site? (GA4, sessions arriving as source = help_center)</div>
+  </div>
+  <div class="kpis" id="kpisAfter"></div>
+  <div class="grid">
+    <div class="card full">
+      <h3>Clicks sent vs sessions arrived vs leads</h3>
+      <div class="hint">Bars = clicks out of the help center (theme tracker) · lines = sessions arriving on propertyfinder.ae from the help center and key events they fire (main-site GA4). Gaps between bars and line = lost hand-offs (referrer stripped, bounced before load, etc.)</div>
+      <canvas id="chAfter"></canvas><div class="empty" id="emAfter" style="display:none"></div>
+    </div>
+    <div class="card full">
+      <h3>Where help-center visitors land on propertyfinder.ae</h3>
+      <div class="hint">Last-28-days snapshot from main-site GA4 — landing pages of sessions arriving from the help center, with engagement and key events (leads)</div>
+      <div id="tblLanding"></div><div class="empty" id="emLanding" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- ============ SECTION 3 · AI VISIBILITY ============ -->
+  <div class="section">
+    <h2>3 · AI-search visibility</h2>
     <div class="why">Do AI answers cite us — and do those citations turn into visits?</div>
   </div>
   <div class="kpis" id="kpisAi"></div>
   <div class="grid">
     <div class="card">
-      <h3>AI-assistant referral sessions</h3>
-      <div class="hint">Sessions arriving from ChatGPT, Gemini, Perplexity, Copilot, Kimi, DeepSeek… — classified from the referrer by the theme tracker (auto)</div>
+      <h3>AI-assistant referrals — help center</h3>
+      <div class="hint">Sessions arriving on the help center from ChatGPT, Gemini, Perplexity, Copilot, Kimi, DeepSeek… — classified from the referrer by the theme tracker (auto)</div>
       <canvas id="chAiRef"></canvas><div class="empty" id="emAiRef" style="display:none"></div>
+    </div>
+    <div class="card">
+      <h3>AI-assistant referrals — propertyfinder.ae</h3>
+      <div class="hint">Sessions arriving on the MAIN site from AI assistants — main-site GA4 (auto). The bigger picture our help-center content feeds into</div>
+      <canvas id="chAiMain"></canvas><div class="empty" id="emAiMain" style="display:none"></div>
     </div>
     <div class="card">
       <h3>Google gen-AI impressions</h3>
@@ -137,6 +162,7 @@
 
   <footer>
     Auto tabs (Guide theme tracker → Apps Script): <code>events</code> (raw) → <code>daily</code> · <code>pages</code> · <code>handoffs</code> · <code>ai_referrals</code> · <code>searches</code> —
+    main-site GA4 (property "GA4 Web - UAE", auto): <code>ga4_handoff_daily</code> · <code>ga4_landing</code> · <code>ga4_ai_daily</code> —
     paste-in tabs: <code>ai_mode</code> (GSC gen-AI export) · <code>citations</code> (prompt panel / GEO tool).
     Aggregates rebuilt daily for the last 90 days; snapshots cover the last 28 days. Tracking is anonymous — no names or emails.
   </footer>
@@ -145,7 +171,11 @@
 <script>
 /* ================= CONFIG ================= */
 const SHEET_ID = '16L3XHQLQN3eB_xJA66xneo2e9rNWwXWwjgVwCVWyT3o';   // Google Sheet ID. Sheet must be link-viewable.
-const TABS = ['daily','pages','handoffs','ai_referrals','searches','ai_mode','citations','meta'];
+// Apps Script Web App /exec URL — "Refresh now" pings it with ?sync=1 so the
+// aggregation re-runs on demand (throttled server-side to once per 2 min).
+// Set to '' to disable and fall back to the daily trigger only.
+const SYNC_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw9oPi6_eCx7O6T6Zkjo_Ek9CNoWWfpEfCPtFbmTOA2I8v-USR8HCCGM4m_3w9JN6vDPQ/exec';
+const TABS = ['daily','pages','handoffs','ai_referrals','searches','ai_mode','citations','ga4_handoff_daily','ga4_landing','ga4_ai_daily','meta'];
 
 const ASSISTANT_COLORS = {
   'ChatGPT':'#10a37f','Claude':'#d97757','Perplexity':'#20808d','Gemini':'#4285f4','Copilot':'#7b83eb',
@@ -160,7 +190,8 @@ Chart.defaults.borderColor = 'rgba(154,163,178,.15)';
 /* ================= GVIZ FETCH & PARSE ================= */
 function gvizUrl(id, tab){
   return 'https://docs.google.com/spreadsheets/d/' + id + '/gviz/tq?' +
-         'tqx=out:json&headers=1&sheet=' + encodeURIComponent(tab);
+         'tqx=out:json&headers=1&sheet=' + encodeURIComponent(tab) +
+         '&_cb=' + Date.now(); // cache-buster — GViz otherwise serves cached data for a few minutes
 }
 function parseGvizText(text){
   const start = text.indexOf('{'), end = text.lastIndexOf('}');
@@ -224,7 +255,7 @@ async function fetchAll(){
   const errs = [];
   await Promise.all(TABS.map(async tab => {
     try{
-      const res = await fetch(gvizUrl(SHEET_ID, tab));
+      const res = await fetch(gvizUrl(SHEET_ID, tab), { cache: 'no-store' });
       DATA[tab] = parseGvizText(await res.text());
     }catch(e){ DATA[tab] = null; errs.push(tab + ': ' + e.message); }
   }));
@@ -259,6 +290,18 @@ function applyMeta(){
   } else {
     $('ga4Banner').style.display = 'none';
   }
+  const mst = String(m.ga4_main_status || '');
+  if (!mst){
+    $('mainGa4Banner').style.display = 'block';
+    $('mainGa4Banner').innerHTML = '<b>Main-site GA4 not synced yet.</b> In the Sheet: Extensions → Apps Script → paste the updated <code>Code.gs</code>, ' +
+      'add the <i>Google Analytics Data API</i> service (Editor → Services → “AnalyticsData”), then menu → <i>Sync main-site GA4 now</i> (re-authorize when asked). ' +
+      'Section 2 and the main-site AI chart fill from it.';
+  } else if (mst === 'issues'){
+    $('mainGa4Banner').style.display = 'block';
+    $('mainGa4Banner').innerHTML = '<b>Main-site GA4 sync reported issues:</b> ' + esc(m.ga4_main_errors || '') + ' — check the AnalyticsData service and property access.';
+  } else {
+    $('mainGa4Banner').style.display = 'none';
+  }
   if (src === 'ga4'){
     $('hintTraffic').textContent = String(m.click_method) === 'utm'
       ? 'GA4 — sessions & pageviews on the help center (lines) vs sessions arriving on propertyfinder.ae from the help center / UTM (bars)'
@@ -268,7 +311,7 @@ function applyMeta(){
 function autoRange(){
   if ($('fromDate').value || $('toDate').value) return;
   const dates = [];
-  ['daily','ai_referrals','searches','ai_mode','citations'].forEach(t => (DATA[t]||[]).forEach(r => { const d = toDate(r.date); if (d) dates.push(d); }));
+  ['daily','ai_referrals','searches','ai_mode','citations','ga4_handoff_daily','ga4_ai_daily'].forEach(t => (DATA[t]||[]).forEach(r => { const d = toDate(r.date); if (d) dates.push(d); }));
   if (!dates.length) return;
   dates.sort((a,b)=>a-b);
   $('fromDate').value = iso(dates[0]); $('toDate').value = iso(dates[dates.length-1]);
@@ -307,7 +350,65 @@ function render(){
   renderPages();
   renderHandoffs();
   renderSearches(f);
+  renderAfterClick(f);
   renderAiSection(f);
+}
+
+/* ---- Section 2 · after the click (main-site GA4) ---- */
+function renderAfterClick(f){
+  const arr = (DATA.ga4_handoff_daily||[]).filter(r => inRange(r,'date',f.from,f.to));
+  const clicks = (DATA.daily||[]).filter(r => inRange(r,'date',f.from,f.to));
+  const landing = DATA.ga4_landing || [];
+  const kEl = $('kpisAfter');
+
+  if (!arr.length){
+    kEl.innerHTML = kpi('Sessions arrived','—',null,'awaiting main-site GA4 sync') +
+                    kpi('Engagement rate','—',null,'engaged ÷ arrived') +
+                    kpi('Key events (leads)','—',null,'awaiting main-site GA4 sync') +
+                    kpi('Clicks sent (HC)','—',null,'theme tracker');
+    showEmpty('chAfter','emAfter','Fills after the first “Sync main-site GA4 now” run (ga4_handoff_daily tab).');
+  } else {
+    const g = groupSum(arr, f.gran, 'date', ['sessions','engaged_sessions','key_events']);
+    const cg = groupSum(clicks, f.gran, 'date', ['pf_clicks']);
+    const [ck, pk] = lastTwo(g);
+    const cur = g[ck]._ , prev = pk ? g[pk]._ : null;
+    const er = c => c && c.sessions ? (c.engaged_sessions / c.sessions) * 100 : null;
+    const curClicks = cg[ck] ? (cg[ck]._.pf_clicks||0) : 0;
+    const prevClicks = pk && cg[pk] ? (cg[pk]._.pf_clicks||0) : null;
+    kEl.innerHTML =
+      kpi('Sessions arrived', fmt(cur.sessions||0), deltaPct(cur.sessions||0, prev?prev.sessions:null)) +
+      kpi('Engagement rate', er(cur)==null?'—':pct(er(cur)), (er(cur)!=null&&er(prev)!=null)? er(cur)-er(prev) : null, er(cur)!=null&&er(prev)!=null?'pts vs prev':'engaged ÷ arrived') +
+      kpi('Key events (leads)', fmt(cur.key_events||0), deltaPct(cur.key_events||0, prev?prev.key_events:null)) +
+      kpi('Clicks sent (HC)', fmt(curClicks), deltaPct(curClicks, prevClicks));
+
+    const keys = [...new Set([...Object.keys(g), ...Object.keys(cg)])].sort();
+    showChart('chAfter','emAfter'); destroyChart('chAfter');
+    CHARTS.chAfter = new Chart($('chAfter'), { data: {
+        labels: keys,
+        datasets: [
+          {type:'bar', label:'Clicks sent (tracker)', data:keys.map(k=>cg[k]?(cg[k]._.pf_clicks||0):0), backgroundColor:'#4a5468'},
+          {type:'line', label:'Sessions arrived (GA4)', data:keys.map(k=>g[k]?(g[k]._.sessions||0):0), borderColor:'#e0454e', backgroundColor:'#e0454e', tension:.3, pointRadius:2},
+          {type:'line', label:'Key events (GA4)', data:keys.map(k=>g[k]?(g[k]._.key_events||0):0), borderColor:'#2fbf84', backgroundColor:'#2fbf84', borderDash:[4,3], tension:.3, pointRadius:2, yAxisID:'y1'}
+        ]},
+      options:{responsive:true,
+        scales:{ x:{grid:{display:false}}, y:{title:{display:true,text:'clicks / sessions'}, beginAtZero:true},
+                 y1:{position:'right', grid:{drawOnChartArea:false}, title:{display:true,text:'key events'}, beginAtZero:true} },
+        plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}} }
+    });
+  }
+
+  if (!landing.length){
+    $('tblLanding').innerHTML=''; $('emLanding').style.display='block';
+    $('emLanding').textContent='Appears after the first main-site GA4 sync (ga4_landing tab).';
+  } else {
+    $('emLanding').style.display='none';
+    const view = landing.slice().sort((a,b) => num(b.sessions) - num(a.sessions)).slice(0,12);
+    $('tblLanding').innerHTML = '<table><thead><tr><th>Landing page on propertyfinder.ae</th><th class="num">Sessions</th><th class="num">Engagement</th><th class="num">Key events</th></tr></thead><tbody>' +
+      view.map(r => {
+        const eng = num(r.sessions) ? pct(num(r.engaged_sessions)/num(r.sessions)*100) : '—';
+        return '<tr><td>'+esc(String(r.landing_page||'/'))+'</td><td class="num">'+fmt(num(r.sessions))+'</td><td class="num">'+eng+'</td><td class="num">'+fmt(num(r.key_events))+'</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
 }
 
 function renderTraffic(f){
@@ -409,6 +510,14 @@ function renderAiSection(f){
   } else {
     html += kpi('AI-referral sessions','—',null,'awaiting first data');
   }
+  const aiMain = (DATA.ga4_ai_daily||[]).filter(r => inRange(r,'date',f.from,f.to));
+  if (aiMain.length){
+    const mg2 = groupSum(aiMain, f.gran, 'date', ['sessions']);
+    const [ck2, pk2] = lastTwo(mg2);
+    html += kpi('AI sessions — main site', fmt(mg2[ck2]._.sessions||0), deltaPct(mg2[ck2]._.sessions||0, pk2?mg2[pk2]._.sessions:null));
+  } else {
+    html += kpi('AI sessions — main site','—',null,'awaiting main-site GA4 sync');
+  }
   if (mode.length){
     const mg = groupSum(mode, f.gran, 'date', ['impressions']);
     const [ck, pk] = lastTwo(mg);
@@ -437,6 +546,19 @@ function renderAiSection(f){
     const ds = assistants.map(a => ({type:'bar', label:a, stack:'r', backgroundColor: ASSISTANT_COLORS[a] || '#9aa3b2', data: keys.map(k => (g[k][a] && g[k][a].sessions) || 0)}));
     showChart('chAiRef','emAiRef'); destroyChart('chAiRef');
     CHARTS.chAiRef = new Chart($('chAiRef'), { data:{labels:keys, datasets:ds},
+      options:{responsive:true, scales:{x:{stacked:true,grid:{display:false}}, y:{stacked:true,title:{display:true,text:'sessions'}}}, plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}}} });
+  }
+
+  // ---- AI referrals to the MAIN site, stacked by assistant (GA4)
+  if (!aiMain.length){
+    showEmpty('chAiMain','emAiMain','Fills after the first main-site GA4 sync (ga4_ai_daily tab).');
+  } else {
+    const g2 = groupSum(aiMain, f.gran, 'date', ['sessions'], 'assistant');
+    const keys2 = Object.keys(g2).sort();
+    const assistants2 = [...new Set(aiMain.map(r => String(r.assistant || 'Other AI')))];
+    const ds2 = assistants2.map(a => ({type:'bar', label:a, stack:'m', backgroundColor: ASSISTANT_COLORS[a] || '#9aa3b2', data: keys2.map(k => (g2[k][a] && g2[k][a].sessions) || 0)}));
+    showChart('chAiMain','emAiMain'); destroyChart('chAiMain');
+    CHARTS.chAiMain = new Chart($('chAiMain'), { data:{labels:keys2, datasets:ds2},
       options:{responsive:true, scales:{x:{stacked:true,grid:{display:false}}, y:{stacked:true,title:{display:true,text:'sessions'}}}, plugins:{legend:{labels:{boxWidth:12,font:{size:11}}}}} });
   }
 
@@ -472,9 +594,25 @@ function renderAiSection(f){
 }
 
 /* ================= WIRING ================= */
+/* "Refresh now" first asks the Apps Script to re-aggregate new events (?sync=1),
+   then re-reads the tabs. Server throttles to once per 2 min, so spamming is safe. */
+async function refreshNow(){
+  if (SYNC_ENDPOINT){
+    $('status').textContent = 'aggregating new events…';
+    try { await fetch(SYNC_ENDPOINT + '?sync=1', { mode: 'no-cors', cache: 'no-store' }); } catch (e) {}
+  }
+  await fetchAll();
+}
 $('applyBtn').addEventListener('click', render);
-$('refreshBtn').addEventListener('click', fetchAll);
+$('refreshBtn').addEventListener('click', refreshNow);
 fetchAll();
+
+/* auto-refresh: re-read the Sheet every N minutes (0 = off). Skips while the tab is hidden, catches up when you come back. */
+const AUTO_REFRESH_MIN = 10;
+if (AUTO_REFRESH_MIN > 0){
+  setInterval(() => { if (!document.hidden) fetchAll(); }, AUTO_REFRESH_MIN * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchAll(); });
+}
 </script>
 </body>
 </html>
