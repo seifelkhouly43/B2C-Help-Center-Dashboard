@@ -92,7 +92,7 @@
   <div class="grid">
     <div class="card full">
       <h3>Sessions vs clicks to propertyfinder.ae</h3>
-      <div class="hint" id="hintTraffic">Theme tracker — sessions &amp; pageviews on the help center (lines) vs clicks out to propertyfinder.ae (bars)</div>
+      <div class="hint" id="hintTraffic">Theme tracker · <b>Sessions</b> = visits to the help center · <b>Pageviews</b> = pages read · <b>Clicks to propertyfinder.ae</b> = clicks on any PF link inside the help center (right axis)</div>
       <canvas id="chTraffic"></canvas><div class="empty" id="emTraffic" style="display:none"></div>
     </div>
     <div class="card">
@@ -121,7 +121,7 @@
   <div class="grid">
     <div class="card full">
       <h3>Clicks sent vs sessions arrived vs leads</h3>
-      <div class="hint">Bars = clicks out of the help center (theme tracker) · lines = sessions arriving on propertyfinder.ae from the help center and key events they fire (main-site GA4). Gaps between bars and line = lost hand-offs (referrer stripped, bounced before load, etc.)</div>
+      <div class="hint"><b>Clicks sent from help center</b> = clicks on propertyfinder.ae links inside the help center (theme tracker — started Aug 2026) · <b>Sessions arrived on propertyfinder.ae</b> = visits landing on the main site that came from the help center (main-site GA4) · <b>Key events (leads)</b> = leads those visits fired — calls, WhatsApp, email (main-site GA4, right axis). A gap between clicks sent and sessions arrived = lost hand-offs (referrer stripped, bounced before load, etc.)</div>
       <canvas id="chAfter"></canvas><div class="empty" id="emAfter" style="display:none"></div>
     </div>
     <div class="card full">
@@ -386,9 +386,9 @@ function renderAfterClick(f){
     CHARTS.chAfter = new Chart($('chAfter'), { data: {
         labels: keys,
         datasets: [
-          {type:'bar', label:'Clicks sent (tracker)', data:keys.map(k=>cg[k]?(cg[k]._.pf_clicks||0):0), backgroundColor:'#4a5468'},
-          {type:'line', label:'Sessions arrived (GA4)', data:keys.map(k=>g[k]?(g[k]._.sessions||0):0), borderColor:'#e0454e', backgroundColor:'#e0454e', tension:.3, pointRadius:2},
-          {type:'line', label:'Key events (GA4)', data:keys.map(k=>g[k]?(g[k]._.key_events||0):0), borderColor:'#2fbf84', backgroundColor:'#2fbf84', borderDash:[4,3], tension:.3, pointRadius:2, yAxisID:'y1'}
+          {type:'line', label:'Clicks sent from help center', data:keys.map(k=>cg[k]?(cg[k]._.pf_clicks||0):0), borderColor:'#9aa3b2', backgroundColor:'#9aa3b2', tension:.3, pointRadius:2},
+          {type:'line', label:'Sessions arrived on propertyfinder.ae', data:keys.map(k=>g[k]?(g[k]._.sessions||0):0), borderColor:'#e0454e', backgroundColor:'#e0454e', tension:.3, pointRadius:2},
+          {type:'line', label:'Key events (leads)', data:keys.map(k=>g[k]?(g[k]._.key_events||0):0), borderColor:'#2fbf84', backgroundColor:'#2fbf84', borderDash:[4,3], tension:.3, pointRadius:2, yAxisID:'y1'}
         ]},
       options:{responsive:true,
         scales:{ x:{grid:{display:false}}, y:{title:{display:true,text:'clicks / sessions'}, beginAtZero:true},
@@ -436,7 +436,7 @@ function renderTraffic(f){
   CHARTS.chTraffic = new Chart($('chTraffic'), { data: {
       labels: keys,
       datasets: [
-        {type:'bar', label:'Clicks to propertyfinder.ae', data:keys.map(k=>g[k]._.pf_clicks||0), backgroundColor:'#e0454e', yAxisID:'y1'},
+        {type:'line', label:'Clicks to propertyfinder.ae', data:keys.map(k=>g[k]._.pf_clicks||0), borderColor:'#e0454e', backgroundColor:'#e0454e', tension:.3, pointRadius:2, yAxisID:'y1'},
         {type:'line', label:'Sessions', data:keys.map(k=>g[k]._.sessions||0), borderColor:'#e8ebf2', backgroundColor:'#e8ebf2', tension:.3, pointRadius:2},
         {type:'line', label:'Pageviews', data:keys.map(k=>g[k]._.pageviews||0), borderColor:'#9aa3b2', backgroundColor:'#9aa3b2', borderDash:[4,3], tension:.3, pointRadius:2}
       ]},
