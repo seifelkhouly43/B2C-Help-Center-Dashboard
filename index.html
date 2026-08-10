@@ -308,13 +308,11 @@ function applyMeta(){
       : 'GA4 — sessions & pageviews on the help center (lines) vs outbound clicks to propertyfinder.ae (bars)';
   }
 }
+const DATA_START = '2026-05-08'; // first day of data (GA4 backfill start)
+function setFullRange(){ $('fromDate').value = DATA_START; $('toDate').value = iso(new Date()); }
 function autoRange(){
   if ($('fromDate').value || $('toDate').value) return;
-  const dates = [];
-  ['daily','ai_referrals','searches','ai_mode','citations','ga4_handoff_daily','ga4_ai_daily'].forEach(t => (DATA[t]||[]).forEach(r => { const d = toDate(r.date); if (d) dates.push(d); }));
-  if (!dates.length) return;
-  dates.sort((a,b)=>a-b);
-  $('fromDate').value = iso(dates[0]); $('toDate').value = iso(dates[dates.length-1]);
+  setFullRange();
 }
 function filters(){
   return {
@@ -339,6 +337,11 @@ function kpi(label, val, delta, deltaLabel){
 function lastTwo(grouped){
   const keys = Object.keys(grouped).sort();
   return [keys[keys.length-1], keys[keys.length-2]];
+}
+function sumAll(grouped, fields){
+  const t = {}; fields.forEach(f => t[f] = 0);
+  Object.values(grouped).forEach(o => fields.forEach(f => t[f] += (o._[f] || 0)));
+  return t;
 }
 function deltaPct(cur, prev){ return (prev && prev !== 0) ? ((cur - prev) / prev) * 100 : null; }
 function esc(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -370,16 +373,14 @@ function renderAfterClick(f){
   } else {
     const g = groupSum(arr, f.gran, 'date', ['sessions','engaged_sessions','key_events']);
     const cg = groupSum(clicks, f.gran, 'date', ['pf_clicks']);
-    const [ck, pk] = lastTwo(g);
-    const cur = g[ck]._ , prev = pk ? g[pk]._ : null;
-    const er = c => c && c.sessions ? (c.engaged_sessions / c.sessions) * 100 : null;
-    const curClicks = cg[ck] ? (cg[ck]._.pf_clicks||0) : 0;
-    const prevClicks = pk && cg[pk] ? (cg[pk]._.pf_clicks||0) : null;
+    const tot = sumAll(g, ['sessions','engaged_sessions','key_events']);
+    const totClicks = sumAll(cg, ['pf_clicks']).pf_clicks;
+    const erTot = tot.sessions ? (tot.engaged_sessions / tot.sessions) * 100 : null;
     kEl.innerHTML =
-      kpi('Sessions arrived', fmt(cur.sessions||0), deltaPct(cur.sessions||0, prev?prev.sessions:null)) +
-      kpi('Engagement rate', er(cur)==null?'—':pct(er(cur)), (er(cur)!=null&&er(prev)!=null)? er(cur)-er(prev) : null, er(cur)!=null&&er(prev)!=null?'pts vs prev':'engaged ÷ arrived') +
-      kpi('Key events (leads)', fmt(cur.key_events||0), deltaPct(cur.key_events||0, prev?prev.key_events:null)) +
-      kpi('Clicks sent (HC)', fmt(curClicks), deltaPct(curClicks, prevClicks));
+      kpi('Sessions arrived', fmt(tot.sessions||0), null, 'total in selected range') +
+      kpi('Engagement rate', erTot==null?'—':pct(erTot), null, 'engaged ÷ arrived') +
+      kpi('Key events (leads)', fmt(tot.key_events||0), null, 'total in selected range') +
+      kpi('Clicks sent (HC)', fmt(totClicks||0), null, 'total in selected range');
 
     const keys = [...new Set([...Object.keys(g), ...Object.keys(cg)])].sort();
     showChart('chAfter','emAfter'); destroyChart('chAfter');
@@ -422,16 +423,15 @@ function renderTraffic(f){
   }
   const g = groupSum(rows, f.gran, 'date', ['sessions','pageviews','pf_clicks','ai_sessions','engaged_sessions']);
   const keys = Object.keys(g).sort();
-  const [ck, pk] = lastTwo(g);
-  const cur = g[ck]._ , prev = pk ? g[pk]._ : null;
-  const rate = c => c && c.sessions ? (c.pf_clicks / c.sessions) * 100 : null;
-  const engaged = c => c && c.sessions ? (c.engaged_sessions / c.sessions) * 100 : null;
+  const tot = sumAll(g, ['sessions','pageviews','pf_clicks','engaged_sessions']);
+  const rateTot = tot.sessions ? (tot.pf_clicks / tot.sessions) * 100 : null;
+  const engagedTot = tot.sessions ? (tot.engaged_sessions / tot.sessions) * 100 : null;
   kEl.innerHTML =
-    kpi('Sessions', fmt(cur.sessions||0), deltaPct(cur.sessions||0, prev?prev.sessions:null)) +
-    kpi('Pageviews', fmt(cur.pageviews||0), deltaPct(cur.pageviews||0, prev?prev.pageviews:null)) +
-    kpi('PF click-throughs', fmt(cur.pf_clicks||0), deltaPct(cur.pf_clicks||0, prev?prev.pf_clicks:null)) +
-    kpi('Hand-off rate', rate(cur)==null?'—':pct(rate(cur)), (rate(cur)!=null&&rate(prev)!=null)? rate(cur)-rate(prev) : null, rate(cur)!=null&&rate(prev)!=null?'pts vs prev':'PF clicks ÷ sessions') +
-    kpi('Engaged sessions', engaged(cur)==null?'—':pct(engaged(cur)), (engaged(cur)!=null&&engaged(prev)!=null)? engaged(cur)-engaged(prev) : null, engaged(cur)!=null&&engaged(prev)!=null?'pts vs prev':'share of sessions');
+    kpi('Sessions', fmt(tot.sessions||0), null, 'total in selected range') +
+    kpi('Pageviews', fmt(tot.pageviews||0), null, 'total in selected range') +
+    kpi('PF click-throughs', fmt(tot.pf_clicks||0), null, 'total in selected range') +
+    kpi('Hand-off rate', rateTot==null?'—':pct(rateTot), null, 'PF clicks ÷ sessions') +
+    kpi('Engaged sessions', engagedTot==null?'—':pct(engagedTot), null, 'share of sessions');
   showChart('chTraffic','emTraffic'); destroyChart('chTraffic');
   CHARTS.chTraffic = new Chart($('chTraffic'), { data: {
       labels: keys,
@@ -497,15 +497,12 @@ function renderAiSection(f){
   let html = '';
   if (ref.length || daily.length){
     const rg = groupSum(daily.length ? daily : ref, f.gran, 'date', daily.length ? ['ai_sessions','sessions'] : ['sessions']);
-    const [ck, pk] = lastTwo(rg);
-    const c = rg[ck]._ , p = pk ? rg[pk]._ : null;
-    const aiCur = daily.length ? (c.ai_sessions||0) : (c.sessions||0);
-    const aiPrev = p ? (daily.length ? (p.ai_sessions||0) : (p.sessions||0)) : null;
-    html += kpi('AI-referral sessions', fmt(aiCur), deltaPct(aiCur, aiPrev));
+    const rt = sumAll(rg, daily.length ? ['ai_sessions','sessions'] : ['sessions']);
+    const aiTot = daily.length ? (rt.ai_sessions||0) : (rt.sessions||0);
+    html += kpi('AI-referral sessions', fmt(aiTot), null, 'total in selected range');
     if (daily.length){
-      const share = c.sessions ? (c.ai_sessions/c.sessions*100) : null;
-      const shareP = p && p.sessions ? (p.ai_sessions/p.sessions*100) : null;
-      html += kpi('AI share of sessions', share==null?'—':pct(share), (share!=null&&shareP!=null)? share-shareP : null, share!=null&&shareP!=null?'pts vs prev':'—');
+      const share = rt.sessions ? (rt.ai_sessions/rt.sessions*100) : null;
+      html += kpi('AI share of sessions', share==null?'—':pct(share), null, 'share of HC sessions');
     }
   } else {
     html += kpi('AI-referral sessions','—',null,'awaiting first data');
@@ -513,24 +510,23 @@ function renderAiSection(f){
   const aiMain = (DATA.ga4_ai_daily||[]).filter(r => inRange(r,'date',f.from,f.to));
   if (aiMain.length){
     const mg2 = groupSum(aiMain, f.gran, 'date', ['sessions']);
-    const [ck2, pk2] = lastTwo(mg2);
-    html += kpi('AI sessions — main site', fmt(mg2[ck2]._.sessions||0), deltaPct(mg2[ck2]._.sessions||0, pk2?mg2[pk2]._.sessions:null));
+    const mt2 = sumAll(mg2, ['sessions']);
+    html += kpi('AI sessions — main site', fmt(mt2.sessions||0), null, 'total in selected range');
   } else {
     html += kpi('AI sessions — main site','—',null,'awaiting main-site GA4 sync');
   }
   if (mode.length){
     const mg = groupSum(mode, f.gran, 'date', ['impressions']);
-    const [ck, pk] = lastTwo(mg);
-    html += kpi('Gen-AI impressions', fmt(mg[ck]._.impressions||0), deltaPct(mg[ck]._.impressions||0, pk?mg[pk]._.impressions:null));
+    const mt = sumAll(mg, ['impressions']);
+    html += kpi('Gen-AI impressions', fmt(mt.impressions||0), null, 'total in selected range');
   } else {
     html += kpi('Gen-AI impressions','—',null,'paste GSC gen-AI export');
   }
   if (cit.length){
     const cg = groupSum(cit, f.gran, 'date', ['prompts_tracked','prompts_cited']);
-    const [ck, pk] = lastTwo(cg);
-    const s = p => p && p._.prompts_tracked ? (p._.prompts_cited/p._.prompts_tracked)*100 : null;
-    const sc = s(cg[ck]), sp = pk ? s(cg[pk]) : null;
-    html += kpi('Citation share', sc==null?'—':pct(sc), (sc!=null&&sp!=null)? sc-sp : null, sc!=null&&sp!=null?'pts vs prev':'—');
+    const ct = sumAll(cg, ['prompts_tracked','prompts_cited']);
+    const sc = ct.prompts_tracked ? (ct.prompts_cited/ct.prompts_tracked)*100 : null;
+    html += kpi('Citation share', sc==null?'—':pct(sc), null, 'cited ÷ tracked prompts');
   } else {
     html += kpi('Citation share','—',null,'awaiting prompt panel / GEO tool');
   }
@@ -597,6 +593,7 @@ function renderAiSection(f){
 /* "Refresh now" first asks the Apps Script to re-aggregate new events (?sync=1),
    then re-reads the tabs. Server throttles to once per 2 min, so spamming is safe. */
 async function refreshNow(){
+  setFullRange(); // always reset to full range: 8 May → today
   if (SYNC_ENDPOINT){
     $('status').textContent = 'aggregating new events…';
     try { await fetch(SYNC_ENDPOINT + '?sync=1', { mode: 'no-cors', cache: 'no-store' }); } catch (e) {}
