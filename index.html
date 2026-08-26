@@ -129,6 +129,11 @@
       <div class="hint">Last-28-days snapshot from main-site GA4 — landing pages of sessions arriving from the help center, with engagement and key events (leads)</div>
       <div id="tblLanding"></div><div class="empty" id="emLanding" style="display:none"></div>
     </div>
+    <div class="card full">
+      <h3>Seller journey from help center</h3>
+      <div class="hint">Sell or Rent Your Property form events fired by sessions that came from the help center (main-site GA4, selected range). <b>Form submitted</b> = a seller lead attributed to our articles. Same-session attribution only, so treat as a floor</div>
+      <div id="tblSeller"></div><div class="empty" id="emSeller" style="display:none"></div>
+    </div>
   </div>
 
   <!-- ============ SECTION 3 · AI VISIBILITY ============ -->
@@ -162,7 +167,7 @@
 
   <footer>
     Auto tabs (Guide theme tracker → Apps Script): <code>events</code> (raw) → <code>daily</code> · <code>pages</code> · <code>handoffs</code> · <code>ai_referrals</code> · <code>searches</code> —
-    main-site GA4 (property "GA4 Web - UAE", auto): <code>ga4_handoff_daily</code> · <code>ga4_landing</code> · <code>ga4_ai_daily</code> —
+    main-site GA4 (property "GA4 Web - UAE", auto): <code>ga4_handoff_daily</code> · <code>ga4_landing</code> · <code>ga4_ai_daily</code> · <code>ga4_seller_daily</code> —
     paste-in tabs: <code>ai_mode</code> (GSC gen-AI export) · <code>citations</code> (prompt panel / GEO tool).
     Aggregates rebuilt daily for the last 90 days; snapshots cover the last 28 days. Tracking is anonymous — no names or emails.
   </footer>
@@ -175,7 +180,7 @@ const SHEET_ID = '16L3XHQLQN3eB_xJA66xneo2e9rNWwXWwjgVwCVWyT3o';   // Google She
 // aggregation re-runs on demand (throttled server-side to once per 2 min).
 // Set to '' to disable and fall back to the daily trigger only.
 const SYNC_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw9oPi6_eCx7O6T6Zkjo_Ek9CNoWWfpEfCPtFbmTOA2I8v-USR8HCCGM4m_3w9JN6vDPQ/exec';
-const TABS = ['daily','pages','handoffs','ai_referrals','searches','ai_mode','citations','ga4_handoff_daily','ga4_landing','ga4_ai_daily','meta'];
+const TABS = ['daily','pages','handoffs','ai_referrals','searches','ai_mode','citations','ga4_handoff_daily','ga4_landing','ga4_ai_daily','ga4_seller_daily','meta'];
 
 const ASSISTANT_COLORS = {
   'ChatGPT':'#10a37f','Claude':'#d97757','Perplexity':'#20808d','Gemini':'#4285f4','Copilot':'#7b83eb',
@@ -368,6 +373,7 @@ function renderAfterClick(f){
     kEl.innerHTML = kpi('Sessions arrived','—',null,'awaiting main-site GA4 sync') +
                     kpi('Engagement rate','—',null,'engaged ÷ arrived') +
                     kpi('Key events (leads)','—',null,'awaiting main-site GA4 sync') +
+                    kpi('Seller leads (HC)','—',null,'seller form submits') +
                     kpi('Clicks sent (HC)','—',null,'theme tracker');
     showEmpty('chAfter','emAfter','Fills after the first “Sync main-site GA4 now” run (ga4_handoff_daily tab).');
   } else {
@@ -376,10 +382,14 @@ function renderAfterClick(f){
     const tot = sumAll(g, ['sessions','engaged_sessions','key_events']);
     const totClicks = sumAll(cg, ['pf_clicks']).pf_clicks;
     const erTot = tot.sessions ? (tot.engaged_sessions / tot.sessions) * 100 : null;
+    const sellerRows = (DATA.ga4_seller_daily||[]).filter(r => inRange(r,'date',f.from,f.to));
+    const sellerSubmits = sellerRows.filter(r => String(r.event||'') === 'seller_form_submitted')
+                                    .reduce((t,r) => t + num(r.count), 0);
     kEl.innerHTML =
       kpi('Sessions arrived', fmt(tot.sessions||0), null, 'total in selected range') +
       kpi('Engagement rate', erTot==null?'—':pct(erTot), null, 'engaged ÷ arrived') +
       kpi('Key events (leads)', fmt(tot.key_events||0), null, 'total in selected range') +
+      kpi('Seller leads (HC)', fmt(sellerSubmits), null, 'seller form submits') +
       kpi('Clicks sent (HC)', fmt(totClicks||0), null, 'total in selected range');
 
     const keys = [...new Set([...Object.keys(g), ...Object.keys(cg)])].sort();
@@ -410,6 +420,36 @@ function renderAfterClick(f){
         return '<tr><td>'+esc(String(r.landing_page||'/'))+'</td><td class="num">'+fmt(num(r.sessions))+'</td><td class="num">'+eng+'</td><td class="num">'+fmt(num(r.key_events))+'</td></tr>';
       }).join('') + '</tbody></table>';
   }
+
+  renderSellerFunnel(f);
+}
+
+/* ---- Seller Leads funnel (HC-attributed sessions, main-site GA4) ---- */
+const SELLER_FUNNEL = [
+  ['seller_form_sell_intent_clicked',  'Chose “I want to sell my property”'],
+  ['seller_form_rent_intent_clicked',  'Chose “I want to rent out my property”'],
+  ['seller_form_step_one_complete',    'Step 1 complete — getting started'],
+  ['seller_form_step_two_complete',    'Step 2 complete — property information'],
+  ['seller_form_step_three_complete',  'Step 3 complete — finish & connect'],
+  ['seller_form_submitted',            'Form submitted (seller lead)'],
+  ['whatsapp_code_submit_clicked',     'WhatsApp code submitted']
+];
+function renderSellerFunnel(f){
+  const rows = (DATA.ga4_seller_daily||[]).filter(r => inRange(r,'date',f.from,f.to));
+  if (!rows.length){
+    $('tblSeller').innerHTML=''; $('emSeller').style.display='block';
+    $('emSeller').textContent='Fills once help-center visitors start the Sell or Rent Your Property form (ga4_seller_daily tab — first data after the next main-site GA4 sync).';
+    return;
+  }
+  $('emSeller').style.display='none';
+  const byEvent = {};
+  rows.forEach(r => { const e = String(r.event||''); byEvent[e] = (byEvent[e]||0) + num(r.count); });
+  $('tblSeller').innerHTML = '<table><thead><tr><th>Journey step</th><th class="num">Events</th></tr></thead><tbody>' +
+    SELLER_FUNNEL.map(([ev, label]) => {
+      const n = byEvent[ev] || 0;
+      const strong = ev === 'seller_form_submitted';
+      return '<tr><td>'+(strong?'<b>':'')+esc(label)+(strong?'</b>':'')+'</td><td class="num">'+(strong?'<b>':'')+fmt(n)+(strong?'</b>':'')+'</td></tr>';
+    }).join('') + '</tbody></table>';
 }
 
 function renderTraffic(f){
